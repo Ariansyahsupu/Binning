@@ -117,6 +117,27 @@
                     <option value="MAULANA ITSNAL">MAULANA ITSNAL</option>
                     <option value="ARI FAUNDA">ARI FAUNDA</option>
                     <option value="RIFKI">RIFKI</option>
+                    <option value="M YUSUF MAULANA">M YUSUF MAULANA</option>
+                    <option value="EKO RIZKIANTO">EKO RIZKIANTO</option>
+                    <option value="AN'FUAZA RAMADHANY">AN'FUAZA RAMADHANY</option>
+                    <option value="DWI SURYA ADITAMA">DWI SURYA ADITAMA</option>
+                    <option value="FIKRI AHMAD">FIKRI AHMAD</option>
+                    <option value="M RIZIQ RAMADANA">M RIZIQ RAMADANA</option>
+                    <option value="YOYOK PRASETIYO">YOYOK PRASETIYO</option>
+                    <option value="M IBNU FAHREZI">M IBNU FAHREZI</option>
+                    <option value="NAUVAL RIZA ANANDA">NAUVAL RIZA ANANDA</option>
+                    <option value="BRYAN ALVARO">BRYAN ALVARO</option>
+                    <option value="GIGIH">GIGIH</option>
+                    <option value="FIRMAN">FIRMAN</option>
+                    <option value="FADIL">FADIL</option>
+                    <option value="RISKI AKBAR SAPUTRA">RISKI AKBAR SAPUTRA</option>
+                    <option value="RIFKI AULIYA WAHYUDI">RIFKI AULIYA WAHYUDI</option>
+                    <option value="DODI">DODI</option>
+                    <option value="RANDY">RANDY</option>
+                    <option value="RINJANI">RINJANI</option>
+                    <option value="TAUFIQ HIDAYAT">TAUFIQ HIDAYAT</option>
+                    <option value="NICO PANGESTU">NICO PANGESTU</option>
+                    <option value="VICO JULIAN">VICO JULIAN</option>
                 </select>
                 <input type="password" id="loginPassword" class="input-field w-full text-center text-xl tracking-[0.25em] py-3 uppercase" placeholder="••••••••" oninput="this.value = this.value.toUpperCase()">
                 <p id="loginError" class="text-red-500 text-xs text-center mt-2 hidden font-medium"><i class="fas fa-exclamation-circle mr-1"></i><span id="loginErrorMsg">Kredensial tidak valid</span></p>
@@ -203,6 +224,12 @@
                 </div>
 
                 <div id="statusIndicator" class="hidden mb-4 p-3 rounded-lg text-sm font-bold text-center border shadow-sm"></div>
+
+                <!-- Alarm Dead Stock 2026 -->
+                <div id="deadStockAlarmBanner" class="hidden mb-4 p-4 rounded-xl text-sm font-bold text-center border bg-red-600 text-white border-red-800 shadow-lg shadow-red-600/40 animate-pulse">
+                    <i class="fas fa-exclamation-triangle mr-1.5"></i>
+                    <span id="deadStockAlarmText">Material ini tidak perlu di BIN , Masukkan Pada Box Dead Stock 2026</span>
+                </div>
 
                 <!-- Informasi MB52 Info Card -->
                 <div id="mb52InfoCard" class="hidden mb-4 p-4 rounded-xl text-sm border bg-teal-50 border-teal-200 text-teal-900 shadow-sm">
@@ -352,6 +379,18 @@
                     <label class="block text-sm font-semibold text-gray-700">Nomor Box NON SOH</label>
                     <input type="text" id="nomorBoxNonSoh" name="nomorBoxNonSoh" class="input-field">
                 </div>
+
+                <!-- 21. Qty Dead Stock -->
+                <div class="mb-4">
+                    <label class="block text-sm font-semibold text-gray-700">Qty Dead Stock</label>
+                    <input type="number" id="qtyDeadStock" name="qtyDeadStock" class="input-field" readonly>
+                </div>
+
+                <!-- 22. Nomor BOX Dead Stock 2026 -->
+                <div class="mb-4">
+                    <label class="block text-sm font-semibold text-gray-700">Nomor BOX Dead Stock 2026</label>
+                    <input type="text" id="nomorBoxDeadStock2026" name="nomorBoxDeadStock2026" class="input-field" readonly>
+                </div>
             </div>
 
             <!-- Submit Button -->
@@ -424,6 +463,7 @@
         const CSV_SOH_DC_URL = '';
         const CSV_PRICE_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ89SrRMBq0EYLeMFFTMAWbhVl-pzj4x9xZjW73nRw4FCTdIOGYplmkpHkKaf3VRRVnlqGjQWb8fcet/pub?gid=247161967&single=true&output=csv';
         const CSV_MB52_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ89SrRMBq0EYLeMFFTMAWbhVl-pzj4x9xZjW73nRw4FCTdIOGYplmkpHkKaf3VRRVnlqGjQWb8fcet/pub?gid=2011878581&single=true&output=csv';
+        const CSV_DEAD_STOCK_URL = 'https://docs.google.com/spreadsheets/d/1QctN0ap73vHFXzNYYvvBI4oU_CjjPLjikt4XC1_fFr8/gviz/tq?tqx=out:csv&gid=1040059327';
 
         // --- GLOBAL MAPS DECLARATIONS ---
         const masterDataMap = new Map();
@@ -439,10 +479,19 @@
         const mb52DataMap = new Map();
         const submittedDataMap = new Map();
         const cachedAnalisaMap = new Map();
+        const deadStockMatMap = new Map();
+        const deadStockPnMap = new Map();
+        let deadStockColIdx = {
+            matIdx: -1, descIdx: -1, mpnIdx: -1, typeIdx: -1, groupIdx: -1,
+            plantIdx: -1, name1Idx: -1, slocIdx: -1, binIdx: -1, batchIdx: -1,
+            uomIdx: -1, unrestrictedIdx: -1, currencyIdx: -1,
+            valUnrestrictedIdx: -1, stockInTransitIdx: -1, valInTransitIdx: -1
+        };
 
         // --- GLOBAL STATE VARIABLES ---
         window.sessionSubmittedData = {};
         window.submitMode = 'baru';
+        let isDeadStockMode = false;
         let cachedSubmittedData = null;
         let currentMaterialPrice = 0;
         let currentTotalUnrestricted = 0;
@@ -451,6 +500,7 @@
         let cachedAnalisaData = null;
         let cachedPriceData = null;
         let cachedMb52Data = null;
+        let cachedDeadStockData = null;
 
         // USER AUTH SESSION VARIABLES
         let currentUserRole = '';
@@ -510,6 +560,9 @@
         const qtyMasukBinError = document.getElementById('qtyMasukBinError');
         const qtyNonSohInput = document.getElementById('qtyNonSoh');
         const nomorBoxNonSohInput = document.getElementById('nomorBoxNonSoh');
+        const qtyDeadStockInput = document.getElementById('qtyDeadStock');
+        const nomorBoxDeadStock2026Input = document.getElementById('nomorBoxDeadStock2026');
+        const deadStockAlarmBanner = document.getElementById('deadStockAlarmBanner');
 
         const statusIndicator = document.getElementById('statusIndicator');
         const mb52Card = document.getElementById('mb52InfoCard');
@@ -574,7 +627,7 @@
         }
 
         function unlockTujuanStorageBin() {
-            if (tujuanStorageBinInput) {
+            if (tujuanStorageBinInput && !isDeadStockMode) {
                 tujuanStorageBinInput.removeAttribute('readonly');
             }
             if (binLockInfo) {
@@ -582,6 +635,108 @@
             }
             if (binLockValue) {
                 binLockValue.textContent = '';
+            }
+        }
+
+        function applyDeadStockMode(active) {
+            isDeadStockMode = !!active;
+            if (isDeadStockMode) {
+                if (deadStockAlarmBanner) deadStockAlarmBanner.classList.remove('hidden');
+
+                // Lock tujuan BIN, Qty Masuk BIN, QTY Non SOH, Nomor Box NON SOH
+                [tujuanStorageBinInput, qtyMasukBinInput, qtyNonSohInput, nomorBoxNonSohInput].forEach(el => {
+                    if (el) {
+                        el.value = '';
+                        el.setAttribute('readonly', 'true');
+                    }
+                });
+                resetQtyMasukBinValidation();
+                if (binLockInfo) binLockInfo.classList.add('hidden');
+
+                // Buka Qty Dead Stock & Nomor BOX Dead Stock 2026
+                if (qtyDeadStockInput) qtyDeadStockInput.removeAttribute('readonly');
+                if (nomorBoxDeadStock2026Input) nomorBoxDeadStock2026Input.removeAttribute('readonly');
+            } else {
+                if (deadStockAlarmBanner) deadStockAlarmBanner.classList.add('hidden');
+
+                // Buka kembali tujuan BIN, Qty Masuk BIN, QTY Non SOH, Nomor Box NON SOH
+                [tujuanStorageBinInput, qtyMasukBinInput, qtyNonSohInput, nomorBoxNonSohInput].forEach(el => {
+                    if (el) el.removeAttribute('readonly');
+                });
+
+                // Lock Qty Dead Stock & Nomor BOX Dead Stock 2026
+                [qtyDeadStockInput, nomorBoxDeadStock2026Input].forEach(el => {
+                    if (el) {
+                        el.value = '';
+                        el.setAttribute('readonly', 'true');
+                    }
+                });
+            }
+        }
+
+        function indexDeadStockData(data) {
+            deadStockMatMap.clear();
+            deadStockPnMap.clear();
+            if (!data || !Array.isArray(data) || data.length <= 1) return;
+
+            const headers = data[0] || [];
+            let matIdx = -1, descIdx = -1, mpnIdx = -1, typeIdx = -1, groupIdx = -1,
+                plantIdx = -1, name1Idx = -1, slocIdx = -1, binIdx = -1, batchIdx = -1,
+                uomIdx = -1, unrestrictedIdx = -1, currencyIdx = -1,
+                valUnrestrictedIdx = -1, stockInTransitIdx = -1, valInTransitIdx = -1;
+            let recIdx = -1;
+
+            for (let c = 0; c < headers.length; c++) {
+                const h = headers[c] ? headers[c].toString().replace(/\s+/g, ' ').trim().toUpperCase() : '';
+                if (matIdx === -1 && (h === 'MATERIAL' || h === 'MATERIAL NUMBER' || h === 'MATERIAL CODE' || h === 'MATNR' || h === 'MATERIAL / PART NUMBER')) matIdx = c;
+                else if (descIdx === -1 && (h === 'MATERIAL DESCRIPTION' || h === 'DESCRIPTION' || h.includes('DESC') || h === 'MAKTX')) descIdx = c;
+                else if (mpnIdx === -1 && (h === 'MFR PART NUMBER' || h === 'PART NUMBER' || h === 'MPN' || h === 'PN' || h === 'MFRPN' || h.includes('PART NUMBER'))) mpnIdx = c;
+                else if (typeIdx === -1 && (h === 'MATERIAL TYPE' || h === 'MTART' || h === 'TYPE')) typeIdx = c;
+                else if (groupIdx === -1 && (h === 'MATERIAL GROUP' || h === 'MATKL')) groupIdx = c;
+                else if (plantIdx === -1 && (h === 'PLANT' || h === 'WERKS')) plantIdx = c;
+                else if (name1Idx === -1 && (h === 'NAME 1' || h === 'NAME1')) name1Idx = c;
+                else if (slocIdx === -1 && (h === 'STORAGE LOCATION' || h === 'SLOC' || h === 'LGORT')) slocIdx = c;
+                else if (binIdx === -1 && (h === 'STORAGE BIN' || h === 'BIN LAMA' || h === 'BIN ASAL' || h === 'BIN' || h === 'LGPBE')) binIdx = c;
+                else if (batchIdx === -1 && (h === 'BATCH' || h === 'CHARG')) batchIdx = c;
+                else if (uomIdx === -1 && (h === 'BASE UNIT OF MEASURE' || h === 'UOM' || h === 'BUN' || h === 'MEINS' || h === 'SATUAN')) uomIdx = c;
+                else if (unrestrictedIdx === -1 && (h === 'UNRESTRICTED' || h === 'LABST' || h === 'UNRESTRICTED-USE' || h === 'UNRESTRICTED-USE STOCK')) unrestrictedIdx = c;
+                else if (currencyIdx === -1 && (h === 'CURRENCY' || h === 'WAERS')) currencyIdx = c;
+                else if (valUnrestrictedIdx === -1 && (h === 'VALUE UNRESTRICTED' || (h.includes('VALUE') && h.includes('UNRESTRICTED')))) valUnrestrictedIdx = c;
+                else if (stockInTransitIdx === -1 && (h === 'STOCK IN TRANSIT' || h === 'IN TRANSIT' || h === 'INTRANSIT' || h === 'TRANSIT/TRANSF.' || h === 'STOCK IN TRANSFER')) stockInTransitIdx = c;
+                else if (valInTransitIdx === -1 && (h === 'VALUE IN TRANSIT' || (h.includes('VALUE') && h.includes('TRANSIT')))) valInTransitIdx = c;
+
+                if (recIdx === -1 && (h === 'FINAL RECOMMENDATION (CORPORATE)' || (h.includes('FINAL RECOMMENDATION') && h.includes('CORPORATE')))) recIdx = c;
+            }
+
+            if (matIdx === -1) matIdx = 0;
+
+            deadStockColIdx = {
+                matIdx, descIdx, mpnIdx, typeIdx, groupIdx,
+                plantIdx, name1Idx, slocIdx, binIdx, batchIdx,
+                uomIdx, unrestrictedIdx, currencyIdx,
+                valUnrestrictedIdx, stockInTransitIdx, valInTransitIdx
+            };
+
+            for (let i = 1; i < data.length; i++) {
+                const row = data[i];
+                if (!row) continue;
+
+                const recVal = recIdx !== -1 && row[recIdx] !== undefined ? row[recIdx].toString().trim() : '';
+                // Jika kolom FINAL RECOMMENDATION (CORPORATE) ditemukan, pastikan memiliki isi (bukan kosong / '-')
+                if (recIdx !== -1 && (recVal === '' || recVal === '-')) continue;
+
+                const matVal = row[matIdx] ? row[matIdx].toString().trim().toUpperCase() : '';
+                const cleanMatVal = matVal.replace(/^0+/, '');
+                const pnVal = mpnIdx !== -1 && row[mpnIdx] ? row[mpnIdx].toString().trim().toUpperCase() : '';
+                const entry = { recVal: recVal || 'DEAD STOCK 2026', row: row };
+
+                if (matVal) {
+                    if (!deadStockMatMap.has(matVal)) deadStockMatMap.set(matVal, entry);
+                    if (!deadStockMatMap.has(cleanMatVal)) deadStockMatMap.set(cleanMatVal, entry);
+                }
+                if (pnVal && !deadStockPnMap.has(pnVal)) {
+                    deadStockPnMap.set(pnVal, entry);
+                }
             }
         }
 
@@ -1092,6 +1247,12 @@
                     indexMb52Data(cachedMb52Data);
                 }).catch(e => console.warn(e));
             }
+            if (!cachedDeadStockData && CSV_DEAD_STOCK_URL) {
+                loadCSV(CSV_DEAD_STOCK_URL).then(data => {
+                    cachedDeadStockData = data;
+                    indexDeadStockData(cachedDeadStockData);
+                }).catch(e => console.warn(e));
+            }
         }
 
         function attemptLogin() {
@@ -1139,6 +1300,7 @@
                 currentTotalIntransit = 0;
                 resetQtyMasukBinValidation();
                 unlockTujuanStorageBin();
+                applyDeadStockMode(false);
             });
         }
 
@@ -1332,6 +1494,30 @@
                     }
                 }
 
+                if (matches.size < 15 && cachedDeadStockData && Array.isArray(cachedDeadStockData)) {
+                    for (let i = 1; i < cachedDeadStockData.length; i++) {
+                        const row = cachedDeadStockData[i];
+                        if (!row) continue;
+                        const matNum = deadStockColIdx.matIdx !== -1 && row[deadStockColIdx.matIdx] ? row[deadStockColIdx.matIdx].toString().trim().toUpperCase() : '';
+                        const cleanMatNum = matNum.replace(/^0+/, '');
+                        const desc = deadStockColIdx.descIdx !== -1 && row[deadStockColIdx.descIdx] ? row[deadStockColIdx.descIdx].toString().trim() : '';
+                        const mpnVal = deadStockColIdx.mpnIdx !== -1 && row[deadStockColIdx.mpnIdx] ? row[deadStockColIdx.mpnIdx].toString().trim().toUpperCase() : '';
+
+                        if (cleanMatNum.includes(val) || matNum.includes(val) || (mpnVal && mpnVal.includes(val))) {
+                            const key = cleanMatNum || mpnVal;
+                            if (key && !matches.has(key)) {
+                                matches.set(key, {
+                                    material: cleanMatNum || mpnVal,
+                                    originalMaterial: matNum || mpnVal,
+                                    desc: desc,
+                                    mpn: mpnVal
+                                });
+                            }
+                            if (matches.size >= 15) break;
+                        }
+                    }
+                }
+
                 if (matches.size > 0) {
                     matches.forEach(item => {
                         const div = document.createElement('div');
@@ -1384,6 +1570,7 @@
                 window.submitMode = 'baru';
                 resetQtyMasukBinValidation();
                 unlockTujuanStorageBin();
+                applyDeadStockMode(false);
                 const mb52RowsContainer = document.getElementById('mb52RowsContainer');
                 if (mb52RowsContainer) mb52RowsContainer.innerHTML = '';
                 const mb52TotalUnrestricted = document.getElementById('mb52TotalUnrestricted');
@@ -1412,6 +1599,10 @@
                         cachedMb52Data = await loadCSV(CSV_MB52_URL);
                         indexMb52Data(cachedMb52Data);
                     }
+                    if (!cachedDeadStockData && CSV_DEAD_STOCK_URL) {
+                        cachedDeadStockData = await loadCSV(CSV_DEAD_STOCK_URL);
+                        indexDeadStockData(cachedDeadStockData);
+                    }
 
                     const cleanInputVal = inputVal.replace(/^0+/, '');
                     const foundRowArray = masterDataMap.get(inputVal) || masterDataMap.get(cleanInputVal) || masterMpnMap.get(inputVal);
@@ -1419,11 +1610,13 @@
                     if (statusIndicator) statusIndicator.classList.remove('hidden');
 
                     let actualMatNum = '';
+                    let actualMpnVal = '';
                     let pickedUom = '';
 
                     if (foundRowArray) {
                         actualMatNum = foundRowArray[masterColIdx.matIdx] ? foundRowArray[masterColIdx.matIdx].toString().trim() : '';
                         const actualMpn = foundRowArray[masterColIdx.mpnIdx] ? foundRowArray[masterColIdx.mpnIdx].toString().trim() : '';
+                        actualMpnVal = actualMpn;
                         materialNumberInput.value = actualMatNum || actualMpn;
 
                         if (descriptionInput) descriptionInput.value = foundRowArray[masterColIdx.descIdx] ? foundRowArray[masterColIdx.descIdx].toString().trim() : '';
@@ -1540,6 +1733,56 @@
                         renderStockInfoFeedback(inputVal, '');
                     }
 
+                    // Kalibrasi Dead Stock (FINAL RECOMMENDATION (CORPORATE)) berdasarkan Material atau PN
+                    const checkMatRaw = (actualMatNum || inputVal).toString().trim().toUpperCase();
+                    const checkMatClean = checkMatRaw.replace(/^0+/, '');
+                    const checkPnRaw = (actualMpnVal || inputVal).toString().trim().toUpperCase();
+
+                    const deadStockEntry =
+                        deadStockMatMap.get(checkMatRaw) ||
+                        deadStockMatMap.get(checkMatClean) ||
+                        deadStockPnMap.get(checkPnRaw) ||
+                        deadStockPnMap.get(inputVal) ||
+                        null;
+
+                    if (deadStockEntry) {
+                        const dsRow = deadStockEntry.row;
+                        if (dsRow) {
+                            const getDsVal = (idx) => (idx !== -1 && dsRow[idx] !== undefined) ? dsRow[idx].toString().trim() : '';
+                            const dsMat = getDsVal(deadStockColIdx.matIdx);
+                            const dsMpn = getDsVal(deadStockColIdx.mpnIdx);
+
+                            if (dsMat) {
+                                actualMatNum = dsMat;
+                                materialNumberInput.value = dsMat;
+                            } else if (!actualMatNum && dsMpn) {
+                                materialNumberInput.value = dsMpn;
+                            }
+
+                            if (descriptionInput && deadStockColIdx.descIdx !== -1) descriptionInput.value = getDsVal(deadStockColIdx.descIdx);
+                            if (partNumberInput && deadStockColIdx.mpnIdx !== -1) partNumberInput.value = dsMpn;
+                            if (materialTypeInput && deadStockColIdx.typeIdx !== -1) materialTypeInput.value = getDsVal(deadStockColIdx.typeIdx);
+                            if (materialGroupInput && deadStockColIdx.groupIdx !== -1) materialGroupInput.value = getDsVal(deadStockColIdx.groupIdx);
+                            if (plantInput && deadStockColIdx.plantIdx !== -1) plantInput.value = getDsVal(deadStockColIdx.plantIdx);
+                            if (name1Input && deadStockColIdx.name1Idx !== -1) name1Input.value = getDsVal(deadStockColIdx.name1Idx);
+                            if (storageLocationInput && deadStockColIdx.slocIdx !== -1) storageLocationInput.value = getDsVal(deadStockColIdx.slocIdx);
+                            if (storageBinInput && deadStockColIdx.binIdx !== -1) storageBinInput.value = getDsVal(deadStockColIdx.binIdx);
+                            if (batchInput && deadStockColIdx.batchIdx !== -1) batchInput.value = getDsVal(deadStockColIdx.batchIdx);
+                            if (uomInput && deadStockColIdx.uomIdx !== -1) uomInput.value = getDsVal(deadStockColIdx.uomIdx);
+                            if (unrestrictedInput && deadStockColIdx.unrestrictedIdx !== -1) unrestrictedInput.value = getDsVal(deadStockColIdx.unrestrictedIdx);
+                            if (currencyInput && deadStockColIdx.currencyIdx !== -1) currencyInput.value = getDsVal(deadStockColIdx.currencyIdx);
+                            if (valueUnrestrictedInput && deadStockColIdx.valUnrestrictedIdx !== -1) valueUnrestrictedInput.value = getDsVal(deadStockColIdx.valUnrestrictedIdx);
+                            if (stockInTransitInput && deadStockColIdx.stockInTransitIdx !== -1) stockInTransitInput.value = getDsVal(deadStockColIdx.stockInTransitIdx);
+                            if (valueInTransitInput && deadStockColIdx.valInTransitIdx !== -1) valueInTransitInput.value = getDsVal(deadStockColIdx.valInTransitIdx);
+
+                            setFormInputsReadonly(true);
+                        }
+                        applyDeadStockMode(true);
+                        showToast("Material ini tidak perlu di BIN , Masukkan Pada Box Dead Stock 2026", "error");
+                    } else {
+                        applyDeadStockMode(false);
+                    }
+
                     checkDuplicateInInspections(actualMatNum || inputVal);
 
                     loadSubmittedData().then(data => {
@@ -1561,7 +1804,7 @@
             btnModeRevisi.addEventListener('click', function() {
                 window.submitMode = 'revisi';
                 let lockedBin = '';
-                if (window.currentDuplicateData && window.currentDuplicateData.binSebelumnya && window.currentDuplicateData.binSebelumnya !== '-') {
+                if (!isDeadStockMode && window.currentDuplicateData && window.currentDuplicateData.binSebelumnya && window.currentDuplicateData.binSebelumnya !== '-') {
                     lockedBin = window.currentDuplicateData.binSebelumnya;
                     if (tujuanStorageBinInput) {
                         tujuanStorageBinInput.value = lockedBin;
@@ -1570,7 +1813,7 @@
                     if (binLockValue) binLockValue.textContent = lockedBin;
                     if (binLockInfo) binLockInfo.classList.remove('hidden');
                 }
-                validateQtyMasukBin(false);
+                if (!isDeadStockMode) validateQtyMasukBin(false);
                 if (duplicateModal) duplicateModal.classList.add('hidden');
                 showToast(
                     lockedBin
@@ -1596,23 +1839,6 @@
                 setFormInputsReadonly(false);
                 unlockTujuanStorageBin();
                 if (duplicateModal) duplicateModal.classList.add('hidden');
-                showToast("Mode revisi data aktif. Silakan lakukan perubahan lalu submit.", "info");
-            });
-        }
-
-        if (btnModeBaru) {
-            btnModeBaru.addEventListener('click', function() {
-                window.submitMode = 'baru';
-                if (duplicateModal) duplicateModal.classList.add('hidden');
-                showToast("Melanjutkan sebagai input baris baru.", "info");
-            });
-        }
-
-        if (btnCancelDuplicate) {
-            btnCancelDuplicate.addEventListener('click', function() {
-                if (formObj) formObj.reset();
-                setFormInputsReadonly(false);
-                if (duplicateModal) duplicateModal.classList.add('hidden');
                 if (statusIndicator) statusIndicator.classList.add('hidden');
                 if (mb52Card) mb52Card.classList.add('hidden');
                 if (stockInfoFeedback) stockInfoFeedback.classList.add('hidden');
@@ -1620,6 +1846,7 @@
                 currentTotalUnrestricted = 0;
                 currentTotalIntransit = 0;
                 resetQtyMasukBinValidation();
+                applyDeadStockMode(false);
                 showToast("Pengisian material dibatalkan.", "info");
             });
         }
@@ -1645,7 +1872,7 @@
                     return;
                 }
 
-                if (!validateQtyMasukBin(true)) {
+                if (!isDeadStockMode && !validateQtyMasukBin(true)) {
                     if (qtyMasukBinInput) qtyMasukBinInput.focus();
                     return;
                 }
@@ -1696,7 +1923,11 @@
                     qtyMasukBin: dataObj.qtyMasukBin || '',
                     qtyNonSoh: dataObj.qtyNonSoh || '',
                     nomorBoxNonSoh: dataObj.nomorBoxNonSoh || '',
+                    qtyDeadStock: dataObj.qtyDeadStock || '',
+                    nomorBoxDeadStock2026: dataObj.nomorBoxDeadStock2026 || '',
                     totalUnrestricted: currentTotalUnrestricted,
+                    isDeadStock: isDeadStockMode,
+                    targetGid: isDeadStockMode ? 1140092389 : 0,
                     submitMode: window.submitMode || 'baru'
                 };
 
@@ -1746,6 +1977,7 @@
                         currentTotalIntransit = 0;
                         resetQtyMasukBinValidation();
                         unlockTujuanStorageBin();
+                        applyDeadStockMode(false);
 
                         window.scrollTo({ top: 0, behavior: 'smooth' });
 
