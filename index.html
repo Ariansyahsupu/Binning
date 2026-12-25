@@ -419,14 +419,11 @@
                 <span class="block mt-3 text-xs text-red-600 font-bold bg-red-50 p-2 rounded-lg border border-red-100">
                     <i class="fas fa-exclamation-circle mr-1"></i>ALARM: Perhatikan Qty Akhir dan BIN sebelumnya yang sudah diinput agar tidak terjadi duplikasi atau pemisahan BIN.
                 </span>
-                <span class="block mt-4 text-sm text-gray-600 font-medium">Apakah Anda ingin merevisi data yang sudah ada, atau menginput baris baru?</span>
+                <span class="block mt-4 text-sm text-gray-600 font-medium">Material ini sudah pernah diinput. Hanya diperbolehkan melakukan Revisi Data Lama.</span>
             </p>
             <div class="grid grid-cols-1 gap-2">
                 <button type="button" id="btnModeRevisi" class="w-full bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white font-bold py-3.5 px-4 rounded-xl shadow-md transition-all text-xs flex justify-center items-center">
                     <i class="fas fa-edit mr-2 text-sm"></i> Revisi Data Lama
-                </button>
-                <button type="button" id="btnModeBaru" class="w-full bg-gray-100 hover:bg-gray-200 active:scale-[0.98] text-gray-700 font-bold py-3 px-4 rounded-xl transition-all text-xs flex justify-center items-center">
-                    <i class="fas fa-plus mr-2 text-sm"></i> Tetap Input Sebagai Baris Baru
                 </button>
                 <button type="button" id="btnCancelDuplicate" class="w-full bg-red-50 hover:bg-red-100 text-red-600 font-bold py-2.5 px-4 rounded-xl transition-all text-xs">
                     Batal
@@ -438,8 +435,8 @@
     <!-- Overlay Loading -->
     <div id="loadingOverlay" class="fixed inset-0 bg-gray-900 bg-opacity-80 z-[150] hidden flex-col justify-center items-center text-white backdrop-blur-sm">
         <i class="fas fa-circle-notch fa-spin text-5xl mb-5 text-gray-300"></i>
-        <p class="font-bold text-xl tracking-tight">Sinkronisasi Data</p>
-        <p class="text-sm text-gray-400 mt-1 font-medium">Menyimpan ke sistem *Cloud*...</p>
+        <p id="loadingOverlayTitle" class="font-bold text-xl tracking-tight">Sinkronisasi Data</p>
+        <p id="loadingOverlaySubtitle" class="text-sm text-gray-400 mt-1 font-medium">Menyimpan ke sistem *Cloud*...</p>
     </div>
 
     <!-- Modal Success (Auto-Closing / Non-blocking) -->
@@ -492,6 +489,7 @@
         window.sessionSubmittedData = {};
         window.submitMode = 'baru';
         let isDeadStockMode = false;
+        let isDataFeedLoading = false;
         let cachedSubmittedData = null;
         let currentMaterialPrice = 0;
         let currentTotalUnrestricted = 0;
@@ -520,6 +518,8 @@
         const btnLogout = document.getElementById('btnLogout');
         const formObj = document.getElementById('inspeksiForm');
         const loadingOverlay = document.getElementById('loadingOverlay');
+        const loadingOverlayTitle = document.getElementById('loadingOverlayTitle');
+        const loadingOverlaySubtitle = document.getElementById('loadingOverlaySubtitle');
         const successModal = document.getElementById('successModal');
         const btnCekStatus = document.getElementById('btnCekStatus');
         const materialNumberInput = document.getElementById('materialNumber');
@@ -529,7 +529,6 @@
         const btnMenuLogout = document.getElementById('btnMenuLogout');
         const btnCancelDuplicate = document.getElementById('btnCancelDuplicate');
         const btnModeRevisi = document.getElementById('btnModeRevisi');
-        const btnModeBaru = document.getElementById('btnModeBaru');
         const stockInfoFeedback = document.getElementById('stockInfoFeedback');
         const stockInfoUnrestricted = document.getElementById('stockInfoUnrestricted');
         const stockInfoIntransit = document.getElementById('stockInfoIntransit');
@@ -602,6 +601,29 @@
                 if (isReadonly) el.setAttribute('readonly', 'true');
                 else el.removeAttribute('readonly');
             });
+        }
+
+        function setAllFormFieldsLocked(locked) {
+            if (!formObj) return;
+            const elements = formObj.querySelectorAll('input, textarea, select, button');
+            elements.forEach(el => {
+                el.disabled = !!locked;
+            });
+        }
+
+        function showFeedLoadingOverlay(show) {
+            if (!loadingOverlay) return;
+            if (show) {
+                if (loadingOverlayTitle) loadingOverlayTitle.textContent = 'Feed Data Berlangsung';
+                if (loadingOverlaySubtitle) loadingOverlaySubtitle.textContent = 'Mohon tunggu, semua kolom dikunci hingga data selesai dimuat...';
+                loadingOverlay.classList.remove('hidden');
+                loadingOverlay.classList.add('flex');
+            } else {
+                loadingOverlay.classList.remove('flex');
+                loadingOverlay.classList.add('hidden');
+                if (loadingOverlayTitle) loadingOverlayTitle.textContent = 'Sinkronisasi Data';
+                if (loadingOverlaySubtitle) loadingOverlaySubtitle.textContent = 'Menyimpan ke sistem *Cloud*...';
+            }
         }
 
         function clearDetailFields() {
@@ -1205,7 +1227,9 @@
 
                 window.currentDuplicateData = duplicateRow;
 
-                if (duplicateModal) duplicateModal.classList.remove('hidden');
+                if (window.submitMode !== 'revisi' && duplicateModal) {
+                    duplicateModal.classList.remove('hidden');
+                }
             }
         }
 
@@ -1223,35 +1247,67 @@
             if (menuPicName) menuPicName.textContent = currentPicName;
             if (roleBadge) roleBadge.textContent = role;
 
+            const feedPromises = [];
             if (!cachedSubmittedData) {
-                loadSubmittedData().then(data => {
-                    cachedSubmittedData = data;
-                    indexSubmittedData(data);
-                }).catch(e => console.warn(e));
+                feedPromises.push(
+                    loadSubmittedData().then(data => {
+                        cachedSubmittedData = data;
+                        indexSubmittedData(data);
+                    }).catch(e => console.warn(e))
+                );
             }
             if (!cachedMasterData && CSV_MASTER_DATA_URL) {
-                loadCSV(CSV_MASTER_DATA_URL).then(data => {
-                    cachedMasterData = data;
-                    indexMasterData(data);
-                }).catch(e => console.warn(e));
+                feedPromises.push(
+                    loadCSV(CSV_MASTER_DATA_URL).then(data => {
+                        cachedMasterData = data;
+                        indexMasterData(data);
+                    }).catch(e => console.warn(e))
+                );
+            }
+            if (!cachedAnalisaData && CSV_ANALISA_URL) {
+                feedPromises.push(
+                    loadCSV(CSV_ANALISA_URL).then(data => {
+                        cachedAnalisaData = data;
+                        indexAnalisaData(data);
+                    }).catch(e => console.warn(e))
+                );
             }
             if (!cachedPriceData && CSV_PRICE_URL) {
-                loadCSV(CSV_PRICE_URL).then(data => {
-                    cachedPriceData = data;
-                    indexPriceData(cachedPriceData);
-                }).catch(e => console.warn(e));
+                feedPromises.push(
+                    loadCSV(CSV_PRICE_URL).then(data => {
+                        cachedPriceData = data;
+                        indexPriceData(cachedPriceData);
+                    }).catch(e => console.warn(e))
+                );
             }
             if (!cachedMb52Data && CSV_MB52_URL) {
-                loadCSV(CSV_MB52_URL).then(data => {
-                    cachedMb52Data = data;
-                    indexMb52Data(cachedMb52Data);
-                }).catch(e => console.warn(e));
+                feedPromises.push(
+                    loadCSV(CSV_MB52_URL).then(data => {
+                        cachedMb52Data = data;
+                        indexMb52Data(cachedMb52Data);
+                    }).catch(e => console.warn(e))
+                );
             }
             if (!cachedDeadStockData && CSV_DEAD_STOCK_URL) {
-                loadCSV(CSV_DEAD_STOCK_URL).then(data => {
-                    cachedDeadStockData = data;
-                    indexDeadStockData(cachedDeadStockData);
-                }).catch(e => console.warn(e));
+                feedPromises.push(
+                    loadCSV(CSV_DEAD_STOCK_URL).then(data => {
+                        cachedDeadStockData = data;
+                        indexDeadStockData(cachedDeadStockData);
+                    }).catch(e => console.warn(e))
+                );
+            }
+
+            if (feedPromises.length > 0) {
+                isDataFeedLoading = true;
+                setAllFormFieldsLocked(true);
+                Promise.allSettled(feedPromises).finally(() => {
+                    isDataFeedLoading = false;
+                    setAllFormFieldsLocked(false);
+                    showFeedLoadingOverlay(false);
+                    if (mainApp && !mainApp.classList.contains('hidden')) {
+                        showToast("Feed data selesai. Formulir siap diisi.", "success");
+                    }
+                });
             }
         }
 
@@ -1325,6 +1381,12 @@
                 }
                 if (appHeader) appHeader.classList.remove('hidden');
                 if (mainApp) mainApp.classList.remove('hidden');
+                if (isDataFeedLoading) {
+                    setAllFormFieldsLocked(true);
+                    showFeedLoadingOverlay(true);
+                } else {
+                    setAllFormFieldsLocked(false);
+                }
             });
         }
 
@@ -1548,6 +1610,10 @@
         if (btnCekStatus) {
             btnCekStatus.addEventListener('click', async function() {
                 if (!materialNumberInput) return;
+                if (isDataFeedLoading) {
+                    showToast("Proses feed data belum selesai. Mohon tunggu hingga selesai.", "error");
+                    return;
+                }
                 const inputVal = materialNumberInput.value.trim().toUpperCase();
 
                 if (!inputVal) {
@@ -1555,6 +1621,7 @@
                     return;
                 }
 
+                setAllFormFieldsLocked(true);
                 btnCekStatus.disabled = true;
                 btnCekStatus.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
                 if (statusIndicator) {
@@ -1795,7 +1862,9 @@
                     showToast("Gagal mengunduh Master Data. Coba lagi.", "error");
                 } finally {
                     btnCekStatus.innerHTML = '<i class="fas fa-search"></i>';
-                    btnCekStatus.disabled = false;
+                    if (!isDataFeedLoading) {
+                        setAllFormFieldsLocked(false);
+                    }
                 }
             });
         }
@@ -1821,15 +1890,6 @@
                         : "Mode revisi data aktif. Silakan lakukan perubahan lalu submit.",
                     "info"
                 );
-            });
-        }
-
-        if (btnModeBaru) {
-            btnModeBaru.addEventListener('click', function() {
-                window.submitMode = 'baru';
-                unlockTujuanStorageBin();
-                if (duplicateModal) duplicateModal.classList.add('hidden');
-                showToast("Melanjutkan sebagai input baris baru.", "info");
             });
         }
 
@@ -1867,8 +1927,21 @@
             formObj.addEventListener('submit', async function(e) {
                 e.preventDefault();
 
+                if (isDataFeedLoading) {
+                    showToast("Proses feed data belum selesai. Mohon tunggu hingga selesai.", "error");
+                    return;
+                }
+
                 if (!materialNumberInput.value.trim()) {
                     showToast("Gagal submit: Harap pastikan Material terisi!", "error");
+                    return;
+                }
+
+                const cleanSubmitMat = materialNumberInput.value.trim().toUpperCase().replace(/^0+/, '');
+                const hasExistingRecord = (window.sessionSubmittedData && window.sessionSubmittedData[cleanSubmitMat]) || (submittedDataMap && submittedDataMap.has(cleanSubmitMat));
+                if (!isDeadStockMode && hasExistingRecord && window.submitMode !== 'revisi') {
+                    checkDuplicateInInspections(cleanSubmitMat);
+                    showToast("Material sudah terinput. Hanya diperbolehkan melakukan Revisi Data!", "error");
                     return;
                 }
 
@@ -1888,6 +1961,8 @@
                     submitBtn.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-2"></i> Mengirim data...';
                 }
 
+                if (loadingOverlayTitle) loadingOverlayTitle.textContent = 'Sinkronisasi Data';
+                if (loadingOverlaySubtitle) loadingOverlaySubtitle.textContent = 'Menyimpan ke sistem *Cloud*...';
                 if (loadingOverlay) loadingOverlay.classList.replace('hidden', 'flex');
 
                 const formData = new FormData(formObj);
